@@ -1,0 +1,9 @@
+pandas
+numpy
+yfinance
+pandas-ta
+backtesting
+pydantic>=2
+anthropic
+pytest
+python-dotenv
