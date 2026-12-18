@@ -46,8 +46,6 @@ def _build_strategy(spec: StrategySpec) -> type[Strategy]:
 
 def run_backtest(df: pd.DataFrame, spec: StrategySpec) -> dict:
     """Run the backtest and return plain, citable metrics."""
-    if spec.kind == "sma_cross" and spec.fast >= spec.slow:
-        raise ValueError("fast must be smaller than slow")
     bt = Backtest(df, _build_strategy(spec), cash=spec.cash,
                   commission=spec.commission, finalize_trades=True, exclusive_orders=True)
     s = bt.run()

@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from backtest import run_backtest
-from spec import StrategySpec
+from spec import STRATEGY_SCHEMA, parse_spec
 from tools import compute_indicator, synthetic_prices
 
 
@@ -29,15 +29,39 @@ def test_unsupported_indicator_rejected():
 
 def test_invalid_spec_rejected():
     with pytest.raises(ValidationError):
-        StrategySpec.model_validate({"kind": "rsi_mean_reversion", "rsi_length": 1})
+        parse_spec({"kind": "rsi_mean_reversion", "rsi_length": 1})
     with pytest.raises(ValidationError):
-        StrategySpec.model_validate({"kind": "martingale"})
+        parse_spec({"kind": "martingale"})
+
+
+def test_irrelevant_fields_rejected():
+    with pytest.raises(ValidationError):
+        parse_spec({"kind": "rsi_mean_reversion", "fast": 20})
+    with pytest.raises(ValidationError):
+        parse_spec({"kind": "sma_cross", "rsi_buy": 30})
+
+
+def test_cross_field_rules():
+    with pytest.raises(ValidationError):
+        parse_spec({"kind": "sma_cross", "fast": 50, "slow": 20})
+    with pytest.raises(ValidationError):
+        parse_spec({"kind": "rsi_mean_reversion", "rsi_buy": 50, "rsi_sell": 50})
+
+
+def test_schema_is_self_contained_and_strict():
+    text = str(STRATEGY_SCHEMA)
+    assert "$ref" not in text and "$defs" not in text
+    variants = STRATEGY_SCHEMA["oneOf"]
+    assert len(variants) == 3
+    assert all(v["additionalProperties"] is False for v in variants)
+    rsi = next(v for v in variants if v["properties"]["kind"]["const"] == "rsi_mean_reversion")
+    assert "fast" not in rsi["properties"]
 
 
 def test_look_ahead_bias_guard():
     """Changing future prices must not change earlier trades."""
     df = synthetic_prices(600)
-    spec = StrategySpec.model_validate({"kind": "sma_cross", "fast": 10, "slow": 30})
+    spec = parse_spec({"kind": "sma_cross", "fast": 10, "slow": 30})
     base = run_backtest(df.iloc[:400], spec)
     altered = df.copy()
     altered.iloc[400:, :4] *= 3  # wreck the future
@@ -46,5 +70,5 @@ def test_look_ahead_bias_guard():
 
 @pytest.mark.parametrize("kind", ["sma_cross", "rsi_mean_reversion", "bbands_mean_reversion"])
 def test_all_strategies_run(kind):
-    out = run_backtest(synthetic_prices(800), StrategySpec(kind=kind))
+    out = run_backtest(synthetic_prices(800), parse_spec({"kind": kind}))
     assert "return_pct" in out and out["num_trades"] >= 0

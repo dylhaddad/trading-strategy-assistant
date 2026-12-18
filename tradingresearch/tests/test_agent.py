@@ -64,3 +64,14 @@ def test_max_steps_guard():
     loop = LLMResponse("", [ToolCall("t", "get_indicator_summary", {"ticker": "SPY", "indicator": "rsi"})])
     llm = FakeLLM([loop] * 10)
     assert "Stopped" in run_agent("x", llm, loader, max_steps=3)
+
+
+def test_irrelevant_field_is_rejected_and_model_can_retry():
+    llm = FakeLLM([
+        LLMResponse("", [ToolCall("t1", "run_backtest",
+                                  {"ticker": "SPY", "strategy": {"kind": "rsi_mean_reversion", "fast": 20}})]),
+        LLMResponse("Retrying.", []),
+    ])
+    run_agent("x", llm, loader)
+    r = llm.seen[1]["content"][0]
+    assert r["is_error"] is True and "fast" in r["content"]

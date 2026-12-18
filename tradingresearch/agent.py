@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from backtest import run_split_backtest
 from llm import AnthropicLLM, assistant_message, tool_results_message, user_message
-from spec import StrategySpec
+from spec import STRATEGY_SCHEMA, parse_spec
 from tools import get_prices, latest_signal_summary
 
 SYSTEM_PROMPT = """You are a trading-strategy research assistant for education and analysis.
@@ -55,7 +55,7 @@ TOOLS = [
                 "ticker": {"type": "string"},
                 "start": {"type": "string", "description": "YYYY-MM-DD (optional)"},
                 "end": {"type": "string", "description": "YYYY-MM-DD (optional)"},
-                "strategy": StrategySpec.model_json_schema(),
+                "strategy": STRATEGY_SCHEMA,
             },
             "required": ["ticker", "strategy"],
         },
@@ -83,7 +83,7 @@ def execute_tool(name: str, args: dict, price_loader, cache: dict) -> tuple[str,
             df = prices(args["ticker"])
             out = latest_signal_summary(df, args["indicator"], **(args.get("params") or {}))
         elif name == "run_backtest":
-            spec = StrategySpec.model_validate(args["strategy"])
+            spec = parse_spec(args["strategy"])
             out = run_split_backtest(prices(args["ticker"]), spec)
         else:
             return f"Unknown tool: {name}", True
